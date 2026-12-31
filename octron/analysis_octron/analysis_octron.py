@@ -1543,7 +1543,7 @@ class AnalysisOctron:
         if not isinstance(cbs, dict) or "on_train_end" not in cbs:
             return
 
-        def _end_run_without_artifacts(trainer):
+        def _end_run_without_artifacts(trainer, status="FINISHED"):
             """Close the MLflow run without copying training outputs."""
             try:
                 import mlflow as _mlflow
@@ -1554,7 +1554,7 @@ class AnalysisOctron:
                 == "true"
             )
             if not keep_active and _mlflow.active_run() is not None:
-                _mlflow.end_run()
+                _mlflow.end_run(status=status)
 
         _mlf.on_train_end = _end_run_without_artifacts
         cbs["on_train_end"] = _end_run_without_artifacts

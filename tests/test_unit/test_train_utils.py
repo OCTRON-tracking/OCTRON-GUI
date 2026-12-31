@@ -370,6 +370,55 @@ def test_patch_mlflow_artifacts_removes_duplication(monkeypatch):
     assert m.callbacks["on_train_end"] is end_fn
 
 
+@pytest.mark.parametrize("status", [None, "FINISHED", "FAILED"])
+@pytest.mark.parametrize("keep_active", [False, True])
+@pytest.mark.parametrize("has_active_run", [False, True])
+def test_patch_mlflow_artifacts_run_status(
+    monkeypatch, status, keep_active, has_active_run
+):
+    """Accept teardown status without artifacts or closing inactive runs."""
+    from unittest.mock import Mock
+
+    m = pytest.importorskip("ultralytics.utils.callbacks.mlflow")
+    mlflow = pytest.importorskip("mlflow")
+    # Match upstream's dynamic lookup of on_train_end during teardown.
+    cbs = {
+        "on_train_end": m.on_train_end,
+        "teardown": lambda trainer: m.on_train_end(trainer, status="FAILED"),
+    }
+    monkeypatch.setattr(m, "callbacks", cbs)
+    monkeypatch.setattr(m, "on_train_end", m.on_train_end)
+    monkeypatch.setattr(m, "_octron_no_artifact_patch", False, raising=False)
+    monkeypatch.setenv("MLFLOW_KEEP_RUN_ACTIVE", str(keep_active))
+    end_run = Mock()
+    log_artifacts = Mock()
+    log_artifact = Mock()
+    monkeypatch.setattr(mlflow, "end_run", end_run)
+    monkeypatch.setattr(mlflow, "log_artifacts", log_artifacts)
+    monkeypatch.setattr(mlflow, "log_artifact", log_artifact)
+    monkeypatch.setattr(
+        mlflow,
+        "active_run",
+        Mock(return_value=object() if has_active_run else None),
+    )
+
+    AnalysisOctron._patch_ultralytics_mlflow_artifacts()
+
+    if status == "FAILED":
+        m.callbacks["teardown"](object())
+    elif status is None:
+        m.callbacks["on_train_end"](object())
+    else:
+        m.callbacks["on_train_end"](object(), status=status)
+
+    if has_active_run and not keep_active:
+        end_run.assert_called_once_with(status=status or "FINISHED")
+    else:
+        end_run.assert_not_called()
+    log_artifacts.assert_not_called()
+    log_artifact.assert_not_called()
+
+
 # ---------------------------------------------------------------------------
 # load_predictions — empty results (zero detections/tracks for a video)
 #
