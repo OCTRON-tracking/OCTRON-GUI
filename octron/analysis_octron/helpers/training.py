@@ -88,6 +88,33 @@ def load_object_organizer(file_path):
         return
 
 
+def collect_project_label_names(project_path):
+    """Return sorted unique annotation names from project organizer JSONs.
+
+    Read only label names, not layer types, suffixes, masks or videos.
+    Unlike ``collect_labels``, this also works when the original videos
+    or mask arrays are unavailable. Skip unreadable or invalid organizers
+    so one damaged video does not hide labels from the rest of the project.
+    """
+    labels = set()
+    for organizer_path in find_files_with_depth_limit(
+        Path(project_path), "object_organizer.json", max_depth=1
+    ):
+        organizer = load_object_organizer(organizer_path)
+        if not isinstance(organizer, dict):
+            continue
+        entries = organizer.get("entries", {})
+        if not isinstance(entries, dict):
+            continue
+        for entry in entries.values():
+            if not isinstance(entry, dict):
+                continue
+            label = entry.get("label")
+            if isinstance(label, str) and label.strip():
+                labels.add(label)
+    return sorted(labels)
+
+
 def find_common_frames(frame_arrays):
     """Find frame indices that are present in all provided arrays.
 

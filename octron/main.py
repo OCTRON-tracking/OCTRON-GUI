@@ -64,6 +64,7 @@ from octron.analysis_octron.constants import TASK_COLORS
 from octron.analysis_octron.gui.analysis_handler import AnalysisHandler
 from octron.analysis_octron.helpers.training import (
     collect_labels,
+    collect_project_label_names,
     load_object_organizer,
 )
 
@@ -1308,14 +1309,10 @@ class octron_widget(QWidget):
                 if idx >= 0:
                     self.sam_model_list.setCurrentIndex(idx)
 
-        # Clear the label list combobox and re-initialize it
-        self.label_list_combobox.clear()
-        self.label_list_combobox.addItem("Label ...")
-        self.label_list_combobox.addItem("\u2295 Create")
-        self.label_list_combobox.addItem("\u2296 Remove")
+        # Keep labels from every video, including names created during
+        # this session, rather than narrowing the list to this one video.
+        self._refresh_annotation_labels()
 
-        # Track unique labels to avoid duplicates
-        unique_labels = set()
         # Loop over all objects in the object organizer data
         # and re-create the layers
         for obj_id, obj_data in object_organizer_data["entries"].items():
@@ -1324,11 +1321,6 @@ class octron_widget(QWidget):
             label = obj_data.get("label", "")
             suffix = obj_data.get("suffix", "")
             obj_color = obj_data.get("color", [0.7, 0.7, 0.7, 1])
-
-            # Add label to combobox if not already added
-            if label and label not in unique_labels:
-                unique_labels.add(label)
-                self.label_list_combobox.addItem(label)
 
             # Determine layer type from metadata
             layer_type = None
@@ -1360,13 +1352,34 @@ class octron_widget(QWidget):
         self.label_list_combobox.setCurrentIndex(0)
         return
 
+    def _refresh_annotation_labels(self, reset=False):
+        """Populate annotation names without restoring layers or their types.
+
+        Keep session-only names when changing videos. On a project switch,
+        reset the list so labels from the previous project do not leak in.
+        Block signals while rebuilding to avoid opening label dialogs.
+        """
+        combo = self.label_list_combobox
+        labels = set(collect_project_label_names(self.project_path))
+        if not reset:
+            labels.update(combo.itemText(i) for i in range(3, combo.count()))
+        blocked = combo.blockSignals(True)
+        try:
+            combo.clear()
+            combo.addItems(["Label ...", "\u2295 Create", "\u2296 Remove"])
+            combo.addItems(sorted(labels))
+            combo.setCurrentIndex(0)
+        finally:
+            combo.blockSignals(blocked)
+
     def set_project_folder(self, folder):
         """Set (new) OCTRON project folder.
 
         Makes sure existing video layers (and thereby all other layers)
         are removed from the viewer.
         Enables the video drop area and the project folder path label.
-        Refreshes the label table list and the YOLO model list.
+        Preloads project annotation label names and refreshes the existing
+        data table and the trained model list.
 
         Parameters
         ----------
@@ -1387,14 +1400,12 @@ class octron_widget(QWidget):
 
         # Reset variables for a clean start
         self.object_organizer = ObjectOrganizer()
-        self.label_list_combobox.clear()
-        self.label_list_combobox.addItem("Label ...")
-        self.label_list_combobox.addItem("\u2295 Create")
-        self.label_list_combobox.addItem("\u2296 Remove")
+        self.layer_type_combobox.setCurrentIndex(0)
         self.project_folder_path_label.setEnabled(False)
         self.project_folder_path_label.setText(f"→{folder.as_posix()}")
 
         self.project_path = folder
+        self._refresh_annotation_labels(reset=True)
         self.project_video_drop_groupbox.setEnabled(True)
         self.refresh_label_table_list(delete_old=True)
         self.analysis_handler.refresh_trained_model_list()
