@@ -68,7 +68,9 @@ def test_collect_project_label_names_ignores_invalid_entries(tmp_path):
 
 
 @pytest.mark.parametrize("content", ["{", "null", "[]", '{"entries": []}'])
-def test_collect_project_label_names_skips_invalid_organizers(tmp_path, content):
+def test_collect_project_label_names_skips_invalid_organizers(
+    tmp_path, content
+):
     path = _write_organizer(tmp_path, "broken", {})
     path.write_text(content)
     _write_organizer(tmp_path, "valid", {"0": {"label": "head"}})
@@ -152,7 +154,9 @@ def test_project_open_preloads_labels_without_layers_or_type(
     assert widget_stub.object_organizer.entries == {}
     assert changes == []
     assert not widget_stub.label_list_combobox.signalsBlocked()
-    widget_stub.refresh_label_table_list.assert_called_once_with(delete_old=True)
+    widget_stub.refresh_label_table_list.assert_called_once_with(
+        delete_old=True
+    )
 
 
 def test_switching_projects_drops_previous_labels(tmp_path, widget_stub):
