@@ -37,11 +37,23 @@ jobs:
         - os: windows-latest
           python-version: "3.11"
     steps:
-      # Install ffmpeg for the relevant platform
-      # by default, tests the latest release as
-      # posted in https://ffmpeg.org/download.html#releases
-      # (it is the only version avail in all mirrors)
-      - uses: AnimMouse/setup-ffmpeg@v1
+      # The action's macOS ARM64 version lookup scrapes a third-party
+      # download page and can return an empty version. Use Homebrew there.
+      - name: Install FFmpeg on macOS
+        if: runner.os == 'macOS'
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            brew install ffmpeg
+          fi
+
+      - name: Install FFmpeg on Linux and Windows
+        if: runner.os != 'macOS'
+        uses: AnimMouse/setup-ffmpeg@v1
+
+      - name: Verify FFmpeg and FFprobe
+        run: |
+          ffmpeg -version
+          ffprobe -version
 
       # Installs the system Qt/OpenGL libraries (libEGL, libGL,
       # libxkbcommon, etc.) our PyQt6 tests need to even import on
